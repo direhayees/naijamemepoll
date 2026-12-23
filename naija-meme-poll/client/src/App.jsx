@@ -13,6 +13,17 @@ const STEP_LABELS = [
   "Thumbprint your pick",
 ];
 
+// Last results are kept in the browser so a refresh shows numbers at once
+const CACHE_KEY = "naija-poll-cache-v1";
+
+function readCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
 async function post(path, body, extraHeaders = {}) {
   const res = await fetch(`${API}${path}`, {
     method: "POST",
@@ -116,7 +127,14 @@ function PartyMark({ c }) {
   );
 }
 
-function Scoreboard({ candidates, results, total, statesReporting, feed }) {
+function Scoreboard({
+  candidates,
+  results,
+  total,
+  statesReporting,
+  feed,
+  loaded,
+}) {
   const shownTotal = useCountUp(total);
   const ranked = [...candidates].sort(
     (a, b) => (results[b._id] || 0) - (results[a._id] || 0),
@@ -173,22 +191,13 @@ function Scoreboard({ candidates, results, total, statesReporting, feed }) {
   );
 }
 
-const CACHE_KEY = "naija-poll-cache-v1";
-
-function readCache() {
-  try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
-  } catch {
-    return {};
-  }
-}
-
 export default function App() {
   const [cached] = useState(readCache);
   const [candidates, setCandidates] = useState(cached.candidates || []);
   const [results, setResults] = useState(cached.results || {});
   const [byState, setByState] = useState(cached.byState || []);
   const [loaded, setLoaded] = useState(Boolean(cached.candidates));
+
   const [state, setState] = useState("");
   const [note, setNote] = useState({ text: "", kind: "ok" });
   const [live, setLive] = useState(false);
@@ -234,7 +243,7 @@ export default function App() {
           JSON.stringify({ candidates: cands, results: map, byState: states }),
         );
       } catch {
-        // storage full or blocked: not a problem, just skip saving
+        // storage full or blocked: just skip saving
       }
     } catch {
       say("Could not reach the server. Check that it is running.", "error");
@@ -537,8 +546,10 @@ export default function App() {
 
             <ul className="rows">
               {candidates.length === 0 && (
-                                <li className="empty">
-                  {loaded ? "No candidates on the ballot yet." : "Loading candidates..."}
+                <li className="empty">
+                  {loaded
+                    ? "No candidates on the ballot yet."
+                    : "Loading candidates..."}
                 </li>
               )}
 
@@ -597,11 +608,13 @@ export default function App() {
           <div>
             <h3>About this poll</h3>
             <p>
-              A fun, unscientific meme poll. Results reflect people who voted on
-              this site only. Not affiliated with INEC or any political party.
+              A fun, unscientific meme poll. Results reflect people who voted
+              on this site only. Not affiliated with INEC or any political
+              party.
             </p>
             <p>
-              Showing 10 of the 18 presidential candidates on INEC's final list.
+              Showing 10 of the 18 presidential candidates on INEC's final
+              list.
             </p>
           </div>
 
@@ -616,10 +629,10 @@ export default function App() {
           <div>
             <h3>Your privacy</h3>
             <p>
-              We keep a scrambled (hashed) version of your email address to stop
-              double voting, plus the state and candidate you choose. We never
-              store the address itself, and we don't store your age. A human
-              check by Cloudflare Turnstile protects the sign-in.
+              We keep a scrambled (hashed) version of your email address to
+              stop double voting, plus the state and candidate you choose. We
+              never store the address itself, and we don't store your age. A
+              human check by Cloudflare Turnstile protects the sign-in.
             </p>
           </div>
 
