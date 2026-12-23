@@ -128,7 +128,7 @@ function Scoreboard({ candidates, results, total, statesReporting, feed }) {
     topCount > 0 &&
     (results[ranked[1]._id] || 0) === topCount;
 
-  let headline = "No votes yet. Be the first.";
+  let headline = loaded ? "No votes yet. Be the first." : "Loading results...";
   if (total > 0) headline = tied ? "The race is tied" : `${top.name} leads`;
 
   return (
@@ -173,10 +173,22 @@ function Scoreboard({ candidates, results, total, statesReporting, feed }) {
   );
 }
 
+const CACHE_KEY = "naija-poll-cache-v1";
+
+function readCache() {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
-  const [candidates, setCandidates] = useState([]);
-  const [results, setResults] = useState({});
-  const [byState, setByState] = useState([]);
+  const [cached] = useState(readCache);
+  const [candidates, setCandidates] = useState(cached.candidates || []);
+  const [results, setResults] = useState(cached.results || {});
+  const [byState, setByState] = useState(cached.byState || []);
+  const [loaded, setLoaded] = useState(Boolean(cached.candidates));
   const [state, setState] = useState("");
   const [note, setNote] = useState({ text: "", kind: "ok" });
   const [live, setLive] = useState(false);
@@ -202,12 +214,28 @@ export default function App() {
         fetch(`${API}/votes/results`),
         fetch(`${API}/votes/by-state`),
       ]);
-      setCandidates(await cRes.json());
+      if (!cRes.ok || !rRes.ok || !sRes.ok) throw new Error("bad response");
+
+      const cands = await cRes.json();
       const rows = await rRes.json();
+      const states = await sRes.json();
+
       const map = {};
       rows.forEach((r) => (map[r._id] = r.count));
+
+      setCandidates(cands);
       setResults(map);
-      setByState(await sRes.json());
+      setByState(states);
+      setLoaded(true);
+
+      try {
+        localStorage.setItem(
+          CACHE_KEY,
+          JSON.stringify({ candidates: cands, results: map, byState: states }),
+        );
+      } catch {
+        // storage full or blocked: not a problem, just skip saving
+      }
     } catch {
       say("Could not reach the server. Check that it is running.", "error");
     }
@@ -348,6 +376,7 @@ export default function App() {
               total={total}
               statesReporting={statesReporting}
               feed={feed}
+              loaded={loaded}
             />
           </section>
 
@@ -508,7 +537,9 @@ export default function App() {
 
             <ul className="rows">
               {candidates.length === 0 && (
-                <li className="empty">No candidates on the ballot yet.</li>
+                                <li className="empty">
+                  {loaded ? "No candidates on the ballot yet." : "Loading candidates..."}
+                </li>
               )}
 
               {candidates.map((c) => {
@@ -566,13 +597,11 @@ export default function App() {
           <div>
             <h3>About this poll</h3>
             <p>
-              A fun, unscientific meme poll. Results reflect people who voted
-              on this site only. Not affiliated with INEC or any political
-              party.
+              A fun, unscientific meme poll. Results reflect people who voted on
+              this site only. Not affiliated with INEC or any political party.
             </p>
             <p>
-              Showing 10 of the 18 presidential candidates on INEC's final
-              list.
+              Showing 10 of the 18 presidential candidates on INEC's final list.
             </p>
           </div>
 
@@ -587,10 +616,10 @@ export default function App() {
           <div>
             <h3>Your privacy</h3>
             <p>
-              We keep a scrambled (hashed) version of your email address to
-              stop double voting, plus the state and candidate you choose. We
-              never store the address itself, and we don't store your age. A
-              human check by Cloudflare Turnstile protects the sign-in.
+              We keep a scrambled (hashed) version of your email address to stop
+              double voting, plus the state and candidate you choose. We never
+              store the address itself, and we don't store your age. A human
+              check by Cloudflare Turnstile protects the sign-in.
             </p>
           </div>
 
